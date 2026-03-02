@@ -22,25 +22,33 @@ export interface Carrier {
   aliases: CarrierAlias[]
 }
 
+interface PaginationMeta {
+  total: number
+  page: number
+  limit: number
+  totalPages: number
+}
+
 interface CarrierState {
   carriers: Carrier[]
+  meta: PaginationMeta
+  search: string
+  sortBy: "name" | "scac" | "createdAt"
+  sortOrder: "asc" | "desc"
+  page: number
+  limit: number
   isLoading: boolean
   error: string | null
 
+  setSearch: (search: string) => void
+  setSort: (sortBy: "name" | "scac" | "createdAt", sortOrder: "asc" | "desc") => void
+  setPage: (page: number) => void
   fetchCarriers: () => Promise<void>
   createCarrier: (data: {
-    name: string
-    scac?: string
-    mcNumber?: string
-    dotNumber?: string
-    contactInfo?: Record<string, any>
+    name: string; scac?: string; mcNumber?: string; dotNumber?: string
   }) => Promise<void>
   updateCarrier: (id: string, data: {
-    name?: string
-    scac?: string
-    mcNumber?: string
-    dotNumber?: string
-    contactInfo?: Record<string, any>
+    name?: string; scac?: string; mcNumber?: string; dotNumber?: string
   }) => Promise<void>
   deleteCarrier: (id: string) => Promise<void>
   addAlias: (carrierId: string, alias: string) => Promise<void>
@@ -48,16 +56,35 @@ interface CarrierState {
   clearError: () => void
 }
 
-export const useCarrierStore = create<CarrierState>((set) => ({
+const defaultMeta: PaginationMeta = { total: 0, page: 1, limit: 20, totalPages: 0 }
+
+export const useCarrierStore = create<CarrierState>((set, get) => ({
   carriers: [],
+  meta: defaultMeta,
+  search: "",
+  sortBy: "name",
+  sortOrder: "asc",
+  page: 1,
+  limit: 20,
   isLoading: false,
   error: null,
 
+  setSearch: (search) => set({ search, page: 1 }),
+  setSort: (sortBy, sortOrder) => set({ sortBy, sortOrder, page: 1 }),
+  setPage: (page) => set({ page }),
+
   fetchCarriers: async () => {
+    const { search, sortBy, sortOrder, page, limit } = get()
     set({ isLoading: true, error: null })
     try {
-      const { data } = await api.get("/carriers")
-      set({ carriers: data, isLoading: false })
+      const params = new URLSearchParams()
+      if (search) params.set("search", search)
+      params.set("sortBy", sortBy)
+      params.set("sortOrder", sortOrder)
+      params.set("page", String(page))
+      params.set("limit", String(limit))
+      const { data } = await api.get(`/carriers?${params}`)
+      set({ carriers: data.data, meta: data.meta, isLoading: false })
     } catch (err: any) {
       set({ error: err.response?.data?.message ?? "Failed to load carriers", isLoading: false })
     }
@@ -67,8 +94,7 @@ export const useCarrierStore = create<CarrierState>((set) => ({
     set({ isLoading: true, error: null })
     try {
       await api.post("/carriers", carrierData)
-      const { data } = await api.get("/carriers")
-      set({ carriers: data, isLoading: false })
+      await get().fetchCarriers()
     } catch (err: any) {
       set({ error: err.response?.data?.message ?? "Failed to create carrier", isLoading: false })
       throw err
@@ -79,8 +105,7 @@ export const useCarrierStore = create<CarrierState>((set) => ({
     set({ isLoading: true, error: null })
     try {
       await api.patch(`/carriers/${id}`, carrierData)
-      const { data } = await api.get("/carriers")
-      set({ carriers: data, isLoading: false })
+      await get().fetchCarriers()
     } catch (err: any) {
       set({ error: err.response?.data?.message ?? "Failed to update carrier", isLoading: false })
       throw err
@@ -91,8 +116,7 @@ export const useCarrierStore = create<CarrierState>((set) => ({
     set({ isLoading: true, error: null })
     try {
       await api.delete(`/carriers/${id}`)
-      const { data } = await api.get("/carriers")
-      set({ carriers: data, isLoading: false })
+      await get().fetchCarriers()
     } catch (err: any) {
       set({ error: err.response?.data?.message ?? "Failed to delete carrier", isLoading: false })
       throw err
@@ -102,8 +126,7 @@ export const useCarrierStore = create<CarrierState>((set) => ({
   addAlias: async (carrierId, alias) => {
     try {
       await api.post(`/carriers/${carrierId}/aliases`, { alias })
-      const { data } = await api.get("/carriers")
-      set({ carriers: data })
+      await get().fetchCarriers()
     } catch (err: any) {
       set({ error: err.response?.data?.message ?? "Failed to add alias" })
       throw err
@@ -113,8 +136,7 @@ export const useCarrierStore = create<CarrierState>((set) => ({
   removeAlias: async (carrierId, aliasId) => {
     try {
       await api.delete(`/carriers/${carrierId}/aliases/${aliasId}`)
-      const { data } = await api.get("/carriers")
-      set({ carriers: data })
+      await get().fetchCarriers()
     } catch (err: any) {
       set({ error: err.response?.data?.message ?? "Failed to remove alias" })
       throw err
