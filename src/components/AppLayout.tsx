@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Link, Outlet, useLocation } from "react-router-dom"
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom"
 import {
   LayoutDashboard,
   FileText,
@@ -11,7 +11,9 @@ import {
   ChevronLeft,
   ChevronRight,
   User,
+  LogOut,
 } from "lucide-react"
+import { useAuthStore } from "@/stores/auth-store"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -34,6 +36,13 @@ const navItems = [
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const location = useLocation()
+  const navigate = useNavigate()
+  const { user, logout } = useAuthStore()
+
+  const handleLogout = () => {
+    logout()
+    navigate("/login")
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -110,8 +119,18 @@ export function AppLayout() {
             )}
           >
             <User className="size-4 shrink-0" />
-            {!collapsed && <span className="truncate">User Menu</span>}
+            {!collapsed && <span className="truncate">{user?.name ?? "User"}</span>}
           </div>
+          <Button
+            variant="ghost"
+            size={collapsed ? "icon-sm" : "sm"}
+            className={cn("w-full", collapsed && "justify-center")}
+            onClick={handleLogout}
+            aria-label="Sign out"
+          >
+            <LogOut className="size-4 shrink-0" />
+            {!collapsed && <span>Sign out</span>}
+          </Button>
         </div>
       </aside>
 
