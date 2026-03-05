@@ -7,6 +7,8 @@ import { RegisterPage } from "@/pages/RegisterPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { InvoicesPage } from "@/pages/InvoicesPage"
 import { ContractsPage } from "@/pages/ContractsPage"
+import { ContractDetailPage } from "@/pages/ContractDetailPage"
+import { CreateContractPage } from "@/pages/CreateContractPage"
 import { ShipmentsPage } from "@/pages/ShipmentsPage"
 import { CarriersPage } from "@/pages/CarriersPage"
 import { DisputesPage } from "@/pages/DisputesPage"
@@ -24,6 +26,8 @@ export default function App() {
               <Route path="/" element={<DashboardPage />} />
               <Route path="/invoices" element={<InvoicesPage />} />
               <Route path="/contracts" element={<ContractsPage />} />
+              <Route path="/contracts/new" element={<CreateContractPage />} />
+              <Route path="/contracts/:id" element={<ContractDetailPage />} />
               <Route path="/shipments" element={<ShipmentsPage />} />
               <Route path="/carriers" element={<CarriersPage />} />
               <Route path="/disputes" element={<DisputesPage />} />

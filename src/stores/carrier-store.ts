@@ -53,6 +53,7 @@ interface CarrierState {
   deleteCarrier: (id: string) => Promise<void>
   addAlias: (carrierId: string, alias: string) => Promise<void>
   removeAlias: (carrierId: string, aliasId: string) => Promise<void>
+  recordMerger: (acquiredCarrierId: string, survivingCarrierId: string, effectiveDate: string) => Promise<void>
   clearError: () => void
 }
 
@@ -139,6 +140,19 @@ export const useCarrierStore = create<CarrierState>((set, get) => ({
       await get().fetchCarriers()
     } catch (err: any) {
       set({ error: err.response?.data?.message ?? "Failed to remove alias" })
+      throw err
+    }
+  },
+
+  recordMerger: async (acquiredCarrierId, survivingCarrierId, effectiveDate) => {
+    try {
+      await api.post(`/carriers/${acquiredCarrierId}/merger`, {
+        survivingCarrierId,
+        effectiveDate,
+      })
+      await get().fetchCarriers()
+    } catch (err: any) {
+      set({ error: err.response?.data?.message ?? "Failed to record merger" })
       throw err
     }
   },
