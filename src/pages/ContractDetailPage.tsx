@@ -1,5 +1,8 @@
 import { useEffect, useState, useRef } from "react"
 import { useParams, useNavigate } from "react-router-dom"
+import { useForm, useFieldArray } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod/v4"
 import { useContractStore, type RateAgreement, type RagPassage } from "@/stores/contract-store"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -8,6 +11,45 @@ import { Card, CardContent } from "@/components/ui/card"
 import {
   ArrowLeft, Upload, Search, FileText, ChevronDown, ChevronRight, Plus, Trash2,
 } from "lucide-react"
+
+const tierSchema = z.object({
+  minWeight: z.string().optional(),
+  maxWeight: z.string().optional(),
+  baseRate: z.string().optional(),
+  volumeThreshold: z.string().optional(),
+  volumeDiscountPct: z.string().optional(),
+})
+
+const fuelFormulaSchema = z.object({
+  referenceIndex: z.string().optional(),
+  baseRate: z.string().optional(),
+  calculationMethod: z.string().optional(),
+  effectiveStart: z.string().optional(),
+  effectiveEnd: z.string().optional(),
+})
+
+const accessorialSchema = z.object({
+  chargeType: z.string().optional(),
+  rate: z.string().optional(),
+  conditions: z.string().optional(),
+  effectiveStart: z.string().optional(),
+  effectiveEnd: z.string().optional(),
+})
+
+const raFormSchema = z.object({
+  origin: z.string().optional(),
+  destination: z.string().optional(),
+  laneKey: z.string().optional(),
+  tiers: z.array(tierSchema),
+  fuelFormulas: z.array(fuelFormulaSchema),
+  accessorials: z.array(accessorialSchema),
+})
+
+type RaFormData = z.infer<typeof raFormSchema>
+
+const emptyTier = () => ({ minWeight: "", maxWeight: "", baseRate: "", volumeThreshold: "", volumeDiscountPct: "" })
+const emptyFuel = () => ({ referenceIndex: "", baseRate: "", calculationMethod: "", effectiveStart: "", effectiveEnd: "" })
+const emptyAccessorial = () => ({ chargeType: "", rate: "", conditions: "", effectiveStart: "", effectiveEnd: "" })
 
 export function ContractDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -22,13 +64,21 @@ export function ContractDetailPage() {
   const [ragQuery, setRagQuery] = useState("")
   const [expandedRa, setExpandedRa] = useState<Set<string>>(new Set())
   const [showRaForm, setShowRaForm] = useState(false)
-  const [raForm, setRaForm] = useState({
-    origin: "", destination: "", laneKey: "",
-    tiers: [{ minWeight: "", maxWeight: "", baseRate: "", volumeThreshold: "", volumeDiscountPct: "" }],
-    fuelFormulas: [] as { referenceIndex: string; baseRate: string; calculationMethod: string; effectiveStart: string; effectiveEnd: string }[],
-    accessorials: [] as { chargeType: string; rate: string; conditions: string; effectiveStart: string; effectiveEnd: string }[],
-  })
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const raForm = useForm<RaFormData>({
+    resolver: zodResolver(raFormSchema),
+    defaultValues: {
+      origin: "", destination: "", laneKey: "",
+      tiers: [emptyTier()],
+      fuelFormulas: [],
+      accessorials: [],
+    },
+  })
+
+  const { fields: tierFields, append: appendTier } = useFieldArray({ control: raForm.control, name: "tiers" })
+  const { fields: fuelFields, append: appendFuel } = useFieldArray({ control: raForm.control, name: "fuelFormulas" })
+  const { fields: accessorialFields, append: appendAccessorial } = useFieldArray({ control: raForm.control, name: "accessorials" })
 
   useEffect(() => {
     if (id) fetchContract(id)
@@ -42,8 +92,7 @@ export function ContractDetailPage() {
     fetchContract(id)
   }
 
-  const handleRagSearch = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleRagSearch = async () => {
     if (!ragQuery.trim()) return
     await searchRag(ragQuery, id)
   }
@@ -58,24 +107,23 @@ export function ContractDetailPage() {
   }
 
   const resetRaForm = () => {
-    setRaForm({
+    raForm.reset({
       origin: "", destination: "", laneKey: "",
-      tiers: [{ minWeight: "", maxWeight: "", baseRate: "", volumeThreshold: "", volumeDiscountPct: "" }],
+      tiers: [emptyTier()],
       fuelFormulas: [],
       accessorials: [],
     })
     setShowRaForm(false)
   }
 
-  const handleCreateRa = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const onCreateRa = async (data: RaFormData) => {
     if (!id) return
     const payload: any = {
-      origin: raForm.origin || undefined,
-      destination: raForm.destination || undefined,
-      laneKey: raForm.laneKey || undefined,
+      origin: data.origin || undefined,
+      destination: data.destination || undefined,
+      laneKey: data.laneKey || undefined,
     }
-    const validTiers = raForm.tiers.filter((t) => t.baseRate)
+    const validTiers = data.tiers.filter((t) => t.baseRate)
     if (validTiers.length) {
       payload.tiers = validTiers.map((t) => ({
         minWeight: t.minWeight ? Number(t.minWeight) : undefined,
@@ -85,7 +133,7 @@ export function ContractDetailPage() {
         volumeDiscountPct: t.volumeDiscountPct ? Number(t.volumeDiscountPct) : undefined,
       }))
     }
-    const validFuels = raForm.fuelFormulas.filter((f) => f.referenceIndex || f.baseRate)
+    const validFuels = data.fuelFormulas.filter((f) => f.referenceIndex || f.baseRate)
     if (validFuels.length) {
       payload.fuelFormulas = validFuels.map((f) => ({
         referenceIndex: f.referenceIndex || undefined,
@@ -95,7 +143,7 @@ export function ContractDetailPage() {
         effectiveEnd: f.effectiveEnd || undefined,
       }))
     }
-    const validAccessorials = raForm.accessorials.filter((a) => a.chargeType)
+    const validAccessorials = data.accessorials.filter((a) => a.chargeType)
     if (validAccessorials.length) {
       payload.accessorials = validAccessorials.map((a) => ({
         chargeType: a.chargeType,
@@ -163,7 +211,6 @@ export function ContractDetailPage() {
         </div>
       )}
 
-      {/* PDF Upload */}
       <Card>
         <CardContent className="pt-6">
           <div className="flex items-center justify-between">
@@ -175,8 +222,7 @@ export function ContractDetailPage() {
               </div>
             </div>
             <div>
-              <input ref={fileInputRef} type="file" accept=".pdf" className="hidden"
-                onChange={handleUploadPdf} />
+              <input ref={fileInputRef} type="file" accept=".pdf" className="hidden" onChange={handleUploadPdf} />
               <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={isLoading}>
                 <Upload className="mr-2 size-4" /> Upload PDF
               </Button>
@@ -185,18 +231,18 @@ export function ContractDetailPage() {
         </CardContent>
       </Card>
 
-      {/* RAG Search */}
       <Card>
         <CardContent className="pt-6 space-y-4">
           <h3 className="text-sm font-medium">Contract Search (RAG)</h3>
-          <form onSubmit={handleRagSearch} className="flex gap-2">
+          <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input className="pl-9" placeholder="Search contract terms, clauses, exceptions..."
-                value={ragQuery} onChange={(e) => setRagQuery(e.target.value)} />
+                value={ragQuery} onChange={(e) => setRagQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleRagSearch() } }} />
             </div>
-            <Button type="submit" disabled={isLoading || !ragQuery.trim()}>Search</Button>
-          </form>
+            <Button onClick={handleRagSearch} disabled={isLoading || !ragQuery.trim()}>Search</Button>
+          </div>
           {ragResults.length > 0 && (
             <div className="space-y-3">
               {ragResults.map((passage: RagPassage, i: number) => (
@@ -219,7 +265,6 @@ export function ContractDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Rate Agreements */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold">Rate Agreements ({contract.rateAgreements?.length ?? 0})</h3>
@@ -233,96 +278,72 @@ export function ContractDetailPage() {
         {showRaForm && (
           <Card>
             <CardContent className="pt-6">
-              <form onSubmit={handleCreateRa} className="space-y-4">
+              <form onSubmit={raForm.handleSubmit(onCreateRa)} className="space-y-4">
                 <div className="grid grid-cols-3 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="ra-origin">Origin</Label>
-                    <Input id="ra-origin" placeholder="e.g. Chicago, IL" value={raForm.origin}
-                      onChange={(e) => setRaForm((p) => ({ ...p, origin: e.target.value }))} />
+                    <Input id="ra-origin" placeholder="e.g. Chicago, IL" {...raForm.register("origin")} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="ra-destination">Destination</Label>
-                    <Input id="ra-destination" placeholder="e.g. Dallas, TX" value={raForm.destination}
-                      onChange={(e) => setRaForm((p) => ({ ...p, destination: e.target.value }))} />
+                    <Input id="ra-destination" placeholder="e.g. Dallas, TX" {...raForm.register("destination")} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="ra-lane">Lane Key</Label>
-                    <Input id="ra-lane" placeholder="e.g. CHI-DAL" value={raForm.laneKey}
-                      onChange={(e) => setRaForm((p) => ({ ...p, laneKey: e.target.value }))} />
+                    <Input id="ra-lane" placeholder="e.g. CHI-DAL" {...raForm.register("laneKey")} />
                   </div>
                 </div>
 
-                {/* Tiers */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label>Rate Tiers</Label>
-                    <Button type="button" variant="outline" size="xs"
-                      onClick={() => setRaForm((p) => ({ ...p, tiers: [...p.tiers, { minWeight: "", maxWeight: "", baseRate: "", volumeThreshold: "", volumeDiscountPct: "" }] }))}>
+                    <Button type="button" variant="outline" size="xs" onClick={() => appendTier(emptyTier())}>
                       <Plus className="mr-1 size-3" /> Tier
                     </Button>
                   </div>
-                  {raForm.tiers.map((tier, i) => (
+                  {tierFields.map((_, i) => (
                     <div key={i} className="grid grid-cols-5 gap-2">
-                      <Input placeholder="Min Weight" value={tier.minWeight} type="number"
-                        onChange={(e) => { const t = [...raForm.tiers]; t[i] = { ...t[i], minWeight: e.target.value }; setRaForm((p) => ({ ...p, tiers: t })) }} />
-                      <Input placeholder="Max Weight" value={tier.maxWeight} type="number"
-                        onChange={(e) => { const t = [...raForm.tiers]; t[i] = { ...t[i], maxWeight: e.target.value }; setRaForm((p) => ({ ...p, tiers: t })) }} />
-                      <Input placeholder="Base Rate" value={tier.baseRate} type="number" step="0.01"
-                        onChange={(e) => { const t = [...raForm.tiers]; t[i] = { ...t[i], baseRate: e.target.value }; setRaForm((p) => ({ ...p, tiers: t })) }} />
-                      <Input placeholder="Vol. Threshold" value={tier.volumeThreshold} type="number"
-                        onChange={(e) => { const t = [...raForm.tiers]; t[i] = { ...t[i], volumeThreshold: e.target.value }; setRaForm((p) => ({ ...p, tiers: t })) }} />
-                      <Input placeholder="Discount %" value={tier.volumeDiscountPct} type="number" step="0.01"
-                        onChange={(e) => { const t = [...raForm.tiers]; t[i] = { ...t[i], volumeDiscountPct: e.target.value }; setRaForm((p) => ({ ...p, tiers: t })) }} />
+                      <Input placeholder="Min Weight" type="number" {...raForm.register(`tiers.${i}.minWeight`)} />
+                      <Input placeholder="Max Weight" type="number" {...raForm.register(`tiers.${i}.maxWeight`)} />
+                      <Input placeholder="Base Rate" type="number" step="0.01" {...raForm.register(`tiers.${i}.baseRate`)} />
+                      <Input placeholder="Vol. Threshold" type="number" {...raForm.register(`tiers.${i}.volumeThreshold`)} />
+                      <Input placeholder="Discount %" type="number" step="0.01" {...raForm.register(`tiers.${i}.volumeDiscountPct`)} />
                     </div>
                   ))}
                 </div>
 
-                {/* Fuel Formulas */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label>Fuel Surcharge Formulas</Label>
-                    <Button type="button" variant="outline" size="xs"
-                      onClick={() => setRaForm((p) => ({ ...p, fuelFormulas: [...p.fuelFormulas, { referenceIndex: "", baseRate: "", calculationMethod: "", effectiveStart: "", effectiveEnd: "" }] }))}>
+                    <Button type="button" variant="outline" size="xs" onClick={() => appendFuel(emptyFuel())}>
                       <Plus className="mr-1 size-3" /> Fuel Formula
                     </Button>
                   </div>
-                  {raForm.fuelFormulas.map((f, i) => (
+                  {fuelFields.map((_, i) => (
                     <div key={i} className="grid grid-cols-5 gap-2">
-                      <Input placeholder="Ref Index" value={f.referenceIndex}
-                        onChange={(e) => { const ff = [...raForm.fuelFormulas]; ff[i] = { ...ff[i], referenceIndex: e.target.value }; setRaForm((p) => ({ ...p, fuelFormulas: ff })) }} />
-                      <Input placeholder="Base Rate" value={f.baseRate} type="number" step="0.01"
-                        onChange={(e) => { const ff = [...raForm.fuelFormulas]; ff[i] = { ...ff[i], baseRate: e.target.value }; setRaForm((p) => ({ ...p, fuelFormulas: ff })) }} />
-                      <Input placeholder="Method" value={f.calculationMethod}
-                        onChange={(e) => { const ff = [...raForm.fuelFormulas]; ff[i] = { ...ff[i], calculationMethod: e.target.value }; setRaForm((p) => ({ ...p, fuelFormulas: ff })) }} />
-                      <Input type="date" value={f.effectiveStart}
-                        onChange={(e) => { const ff = [...raForm.fuelFormulas]; ff[i] = { ...ff[i], effectiveStart: e.target.value }; setRaForm((p) => ({ ...p, fuelFormulas: ff })) }} />
-                      <Input type="date" value={f.effectiveEnd}
-                        onChange={(e) => { const ff = [...raForm.fuelFormulas]; ff[i] = { ...ff[i], effectiveEnd: e.target.value }; setRaForm((p) => ({ ...p, fuelFormulas: ff })) }} />
+                      <Input placeholder="Ref Index" {...raForm.register(`fuelFormulas.${i}.referenceIndex`)} />
+                      <Input placeholder="Base Rate" type="number" step="0.01" {...raForm.register(`fuelFormulas.${i}.baseRate`)} />
+                      <Input placeholder="Method" {...raForm.register(`fuelFormulas.${i}.calculationMethod`)} />
+                      <Input type="date" {...raForm.register(`fuelFormulas.${i}.effectiveStart`)} />
+                      <Input type="date" {...raForm.register(`fuelFormulas.${i}.effectiveEnd`)} />
                     </div>
                   ))}
                 </div>
 
-                {/* Accessorials */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label>Accessorial Schedules</Label>
-                    <Button type="button" variant="outline" size="xs"
-                      onClick={() => setRaForm((p) => ({ ...p, accessorials: [...p.accessorials, { chargeType: "", rate: "", conditions: "", effectiveStart: "", effectiveEnd: "" }] }))}>
+                    <Button type="button" variant="outline" size="xs" onClick={() => appendAccessorial(emptyAccessorial())}>
                       <Plus className="mr-1 size-3" /> Accessorial
                     </Button>
                   </div>
-                  {raForm.accessorials.map((a, i) => (
+                  {accessorialFields.map((_, i) => (
                     <div key={i} className="grid grid-cols-5 gap-2">
-                      <Input placeholder="Charge Type" value={a.chargeType}
-                        onChange={(e) => { const aa = [...raForm.accessorials]; aa[i] = { ...aa[i], chargeType: e.target.value }; setRaForm((p) => ({ ...p, accessorials: aa })) }} />
-                      <Input placeholder="Rate" value={a.rate} type="number" step="0.01"
-                        onChange={(e) => { const aa = [...raForm.accessorials]; aa[i] = { ...aa[i], rate: e.target.value }; setRaForm((p) => ({ ...p, accessorials: aa })) }} />
-                      <Input placeholder="Conditions" value={a.conditions}
-                        onChange={(e) => { const aa = [...raForm.accessorials]; aa[i] = { ...aa[i], conditions: e.target.value }; setRaForm((p) => ({ ...p, accessorials: aa })) }} />
-                      <Input type="date" value={a.effectiveStart}
-                        onChange={(e) => { const aa = [...raForm.accessorials]; aa[i] = { ...aa[i], effectiveStart: e.target.value }; setRaForm((p) => ({ ...p, accessorials: aa })) }} />
-                      <Input type="date" value={a.effectiveEnd}
-                        onChange={(e) => { const aa = [...raForm.accessorials]; aa[i] = { ...aa[i], effectiveEnd: e.target.value }; setRaForm((p) => ({ ...p, accessorials: aa })) }} />
+                      <Input placeholder="Charge Type" {...raForm.register(`accessorials.${i}.chargeType`)} />
+                      <Input placeholder="Rate" type="number" step="0.01" {...raForm.register(`accessorials.${i}.rate`)} />
+                      <Input placeholder="Conditions" {...raForm.register(`accessorials.${i}.conditions`)} />
+                      <Input type="date" {...raForm.register(`accessorials.${i}.effectiveStart`)} />
+                      <Input type="date" {...raForm.register(`accessorials.${i}.effectiveEnd`)} />
                     </div>
                   ))}
                 </div>
@@ -372,7 +393,6 @@ function RateAgreementCard({ ra, expanded, onToggle, onDelete }: { ra: RateAgree
 
         {expanded && (
           <div className="space-y-4 pt-2">
-            {/* Rate Tiers */}
             {ra.tiers.length > 0 && (
               <div>
                 <h4 className="text-xs font-medium text-muted-foreground mb-2">Rate Tiers</h4>
@@ -403,7 +423,6 @@ function RateAgreementCard({ ra, expanded, onToggle, onDelete }: { ra: RateAgree
               </div>
             )}
 
-            {/* Fuel Surcharge Formulas */}
             {ra.fuelFormulas.length > 0 && (
               <div>
                 <h4 className="text-xs font-medium text-muted-foreground mb-2">Fuel Surcharge Formulas</h4>
@@ -434,7 +453,6 @@ function RateAgreementCard({ ra, expanded, onToggle, onDelete }: { ra: RateAgree
               </div>
             )}
 
-            {/* Accessorial Schedules */}
             {ra.accessorials.length > 0 && (
               <div>
                 <h4 className="text-xs font-medium text-muted-foreground mb-2">Accessorial Schedules</h4>

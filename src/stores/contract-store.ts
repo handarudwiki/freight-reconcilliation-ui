@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { api } from "@/lib/api"
+import { PaginationMeta, defaultPaginationMeta } from "@/types/pagination"
 
 export interface RateTier {
   id: string
@@ -61,13 +62,6 @@ export interface RagPassage {
   relevanceScore: number
 }
 
-interface PaginationMeta {
-  total: number
-  page: number
-  limit: number
-  totalPages: number
-}
-
 interface ContractState {
   contracts: Contract[]
   meta: PaginationMeta
@@ -96,11 +90,9 @@ interface ContractState {
   clearSelected: () => void
 }
 
-const defaultMeta: PaginationMeta = { total: 0, page: 1, limit: 20, totalPages: 0 }
-
 export const useContractStore = create<ContractState>((set, get) => ({
   contracts: [],
-  meta: defaultMeta,
+  meta: defaultPaginationMeta,
   selectedContract: null,
   ragResults: [],
   search: "",

@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { api } from "@/lib/api"
+import { PaginationMeta, defaultPaginationMeta } from "@/types/pagination"
 
 export interface CarrierAlias {
   id: string
@@ -20,13 +21,6 @@ export interface Carrier {
   createdAt: string
   updatedAt: string
   aliases: CarrierAlias[]
-}
-
-interface PaginationMeta {
-  total: number
-  page: number
-  limit: number
-  totalPages: number
 }
 
 interface CarrierState {
@@ -57,11 +51,9 @@ interface CarrierState {
   clearError: () => void
 }
 
-const defaultMeta: PaginationMeta = { total: 0, page: 1, limit: 20, totalPages: 0 }
-
 export const useCarrierStore = create<CarrierState>((set, get) => ({
   carriers: [],
-  meta: defaultMeta,
+  meta: defaultPaginationMeta,
   search: "",
   sortBy: "name",
   sortOrder: "asc",
